@@ -1560,7 +1560,7 @@
                                 aria-label="How week-on-week trends are calculated"
                                 aria-describedby="dashboard-week-on-week-trends-tooltip"
                             >?</button>
-                            <span id="dashboard-week-on-week-trends-tooltip" class="help-tooltip-bubble help-tooltip-bubble--trend-tight" role="tooltip">Compares this dashboard week against the previous week. Expectancy is realized P&amp;L per closed trade.</span>
+                            <span id="dashboard-week-on-week-trends-tooltip" class="help-tooltip-bubble help-tooltip-bubble--trend-tight" role="tooltip">Compares this dashboard week against the previous week. Expectancy is realized P&amp;L per closed trade idea after bundle detection.</span>
                         </span>
                     </h4>
                     <ul class="trend-panel__list">
@@ -1599,7 +1599,7 @@
                                             aria-describedby="dashboard-week-on-week-behaviour-trend-tooltip"
                                         >?</button>
                                         <span id="dashboard-week-on-week-behaviour-trend-tooltip" class="help-tooltip-bubble help-tooltip-bubble--trend-tight" role="tooltip">
-                                            Compares objective trade-behaviour pressure this week against previous week from closed trades. Lower pressure is better.
+                                            Compares objective trade-behaviour pressure this week against previous week from closed trade ideas after bundle detection. Lower pressure is better.
                                         </span>
                                     </span>
                                 </span>
@@ -2296,7 +2296,7 @@
                                 {% if current_week_stats.net_pnl > 0 %}+{% endif %}${{ '%.2f'|format(current_week_stats.net_pnl) }}
                             </p>
                             <p class="week-card-meta">
-                                {{ current_week_stats.trade_count }} trades
+                                {{ current_week_stats.trade_count }} trade idea{% if current_week_stats.trade_count != 1 %}s{% endif %}
                                 {% if current_week_stats.win_rate is not none and current_week_stats.week_sample_is_reliable %}
                                 • {{ '%.1f'|format(current_week_stats.win_rate) }}% win
                                 {% elif current_week_stats.trade_count %}
@@ -2310,7 +2310,7 @@
                                 {% if previous_week_stats.net_pnl > 0 %}+{% endif %}${{ '%.2f'|format(previous_week_stats.net_pnl) }}
                             </p>
                             <p class="week-card-meta">
-                                {{ previous_week_stats.trade_count }} trades
+                                {{ previous_week_stats.trade_count }} trade idea{% if previous_week_stats.trade_count != 1 %}s{% endif %}
                                 {% if previous_week_stats.win_rate is not none and previous_week_stats.week_sample_is_reliable %}
                                 • {{ '%.1f'|format(previous_week_stats.win_rate) }}% win
                                 {% elif previous_week_stats.trade_count %}
@@ -2326,8 +2326,8 @@
                     {% else %}
                     <div class="panel-empty-state">
                         <p class="panel-empty-kicker">Week on week</p>
-                        <h3 class="panel-empty-title">Closed trades unlock weekly comparisons.</h3>
-                        <p class="panel-empty-copy">Compares this week against the previous once you have closed trades.</p>
+                        <h3 class="panel-empty-title">Closed trade ideas unlock weekly comparisons.</h3>
+                        <p class="panel-empty-copy">Compares this week against the previous once you have closed trade ideas.</p>
                     </div>
                     {% endif %}
                 </article>
@@ -2359,7 +2359,7 @@
                                         aria-label="Explain Equity Curve"
                                         aria-describedby="dashboard-equity-curve-tooltip"
                                     >?</button>
-                                    <span id="dashboard-equity-curve-tooltip" class="help-tooltip-bubble" role="tooltip">Your running PnL added up trade by trade in chronological order.</span>
+                                    <span id="dashboard-equity-curve-tooltip" class="help-tooltip-bubble" role="tooltip">Your running PnL added up trade idea by trade idea in chronological order after bundle detection.</span>
                                 </span>
                             </span>
                         </h2>
@@ -2413,7 +2413,7 @@
                             Your equity curve will appear here once you add trade history.
                             {% endif %}
                         </h3>
-                        <p class="panel-empty-copy">Tracks your running realized PnL trade by trade once closes come in.</p>
+                        <p class="panel-empty-copy">Tracks your running realized PnL trade idea by trade idea once closes come in.</p>
                     </div>
                     {% endif %}
                 </article>
@@ -2421,7 +2421,7 @@
                 <article class="panel sessions-panel">
                     <div class="panel-head">
                         <h2>Session Performance</h2>
-                        <span class="soft">Closed Trades</span>
+                        <span class="soft">Closed Trade Ideas</span>
                     </div>
                     {% if session_stats %}
                     <div class="session-list">
@@ -2429,7 +2429,7 @@
                         <article class="session-row">
                             <div>
                                 <p class="session-name">{{ session.name }}</p>
-                                <p class="session-meta">{{ session.count }} trades</p>
+                                <p class="session-meta">{{ session.count }} trade idea{% if session.count != 1 %}s{% endif %}</p>
                             </div>
                             <div class="session-values">
                                 <span class="session-rate">
@@ -2445,7 +2445,7 @@
                     <p class="insight-note">Most active sessions on the current trade account.</p>
                     {% else %}
                     <div class="insight-content">
-                        <p class="insight-body">Appears after your first closed trades on this account.</p>
+                        <p class="insight-body">Appears after your first closed trade ideas on this account.</p>
                     </div>
                     {% endif %}
                 </article>
