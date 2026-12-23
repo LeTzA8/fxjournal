@@ -10,7 +10,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      DATABASE_URL: sqlite:///ci_migrations.sqlite
+      DATABASE_URL: sqlite:////tmp/ci_migrations.sqlite
       SECRET_KEY: ci-secret-key
       TOKEN_SALT: ci-token-salt
       ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
@@ -34,9 +34,10 @@ jobs:
 
       - name: Verify Alembic migrations and app boot
         run: |
+          rm -f /tmp/ci_migrations.sqlite
           flask --app app db upgrade
           python -c "import app as m; c = m.app.test_client(); assert c.get('/').status_code == 200; assert c.get('/login').status_code == 200"
-          rm -f instance/ci_migrations.sqlite ci_migrations.sqlite
+          rm -f /tmp/ci_migrations.sqlite
 
       - name: Run pytest
         run: pytest -q
