@@ -1,232 +1,124 @@
-# FX Journal
+# MyFXJournal
 
-FX Journal is a Flask trading journal for logging trades, reviewing performance, and organizing activity by trade account. It supports both CFD/FX workflows and futures workflows, including MT5 XLSX imports for CFD accounts and Tradovate CSV imports for futures accounts.
+Full-stack trading journal and performance analytics web application for CFD/FX and Futures traders. Previously operated as a free beta at `myfxjournal.com` (now archived and unhosted as a portfolio repository).
 
-## What It Does
+## Engineering Capabilities
 
-- Secure account system with registration, email verification, login, logout, and password reset
-- Account management with email-change confirmation flow and account deletion
-- Multi-account journaling with per-user trade accounts and active-account switching
-- Manual trade entry and editing for CFD and futures trades
-- Trade profile / strategy management with version history
-- Dashboard and analytics views driven from stored trade history
-- AI-generated weekly dashboard review support
-- Import pipelines for:
-  - MT5 Positions XLSX
-  - Tradovate Performance CSV
-- Deduplication safeguards for imported trades
-- Contact form with persistence fallback when email delivery is unavailable
-- Rate-limited destructive and sensitive actions
+- **Full-stack trading journal & performance analytics** — Flask, Jinja templates, and Lightweight Charts with multi-account CFD/FX and Futures workflows, cash-flow-aware running PnL, session/pair/weekday breakdowns, and bundle-aware metrics.
+- **PostgreSQL relational database architecture** — SQLAlchemy ORM across 30 models and 64 Alembic migrations enforcing foreign-key lifecycle rules, account isolation, and cleanup tombstones, with a SQLite fallback for local development and testing.
+- **MetaTrader 5 integration & trade synchronization** — Read-only investor credentials encrypted at rest with Fernet, per-account Windows VM terminal orchestration, broker-server clock offset probing, and M5 OHLC bar caching with derived M15 chart replay.
+- **Celery & Redis asynchronous background processing** — Self-paced 30-second Beat sweep with task expiry and backlog guards, VM-scoped queues (`mt5_priority.<vm>`, `mt5_sync.<vm>`, `mt5_setup.<vm>`), Redis locks/caching, and rate-limit storage.
+- **MT5 & Tradovate/Topstep imports and deduplication** — Auto-detected parsers for MT5 XLSX, Tradovate CSV, and Topstep CSV plus live MT5 sync; deterministic `import_dedupe_key` pre-filtering prevents mixed duplicate/new uploads from rolling back valid rows. Includes CFD alias canonicalization and an exchange-verified futures contract/tick catalog.
+- **Deterministic metrics + LLM-assisted qualitative analysis** — Deterministic trade-bundle grouping, sizing-shift classification, execution/outcome archetypes, and bar-derived market context feed a persisted two-pass OpenAI weekly review (diagnosis → plain-English rewrite) and review-scoped follow-up chat with inline trade/bundle citations.
+- **Account isolation, authentication & strategy management** — User- and trade-account-scoped queries, email verification and email-change confirmation tokens, optional Google OAuth, password reset, CSRF protection, rate limiting, versioned strategies/playbooks, and a centrally enforced read-only admin support view.
 
-## Current App Structure
+## Screenshots
 
-The app no longer keeps all route logic in one file.
+### Dashboard & Weekly AI Review
+MT5 sync status tracker, persisted weekly AI review with inline trade/bundle citations, rolling trends, account KPI cards, and trade table.
 
-- `app.py`
-  Slim app bootstrap: Flask config, extension initialization, middleware, error handlers, blueprint registration
-- `auth_account.py`
-  Public/auth routes and admin access-control routes
-- `routes/`
-  Domain blueprints for dashboard, trades, trade accounts, trade profiles, account, and contact
-- `helpers.py`
-  Shared route helpers for timezone handling, trade account resolution, pubkey lookups, trade profile helpers, dedupe keys, and account cleanup
-- `utils.py`
-  Shared low-level utilities such as environment parsing, `utcnow_naive()`, and `@login_required`
-- `trading.py`
-  Trading math, symbol metadata, analytics, and import parsers
-- `models.py`
-  SQLAlchemy models
-- `tests/`
-  Pytest coverage for trading math, import parsing, and auth token flows
+![MyFXJournal Dashboard](static/images/features/dashboard.png)
 
-## Main Route Groups
+### Performance Analytics
+Account-scoped KPI summary grid with session performance chart and breakdown table.
 
-### Public and Auth
+![MyFXJournal Performance Analytics](static/images/features/analytics.png)
 
-- `/`
-- `/login`
-- `/register`
-- `/verify-email/pending`
-- `/verify-email/<token>`
-- `/password/forgot`
-- `/password/reset/<token>`
-- `/logout`
-- `/privacy`
-- `/terms`
+### Trade Chart Replay
+Lightweight Charts M5/M15 candlestick replay with entry/exit markers and SL/TP price lines.
 
-### Dashboard
+![MyFXJournal Chart Replay](static/images/features/replay-chart.png)
 
-- `/dashboard`
-- `/dashboard/analytics`
+## Architecture Overview
 
-### Trades
+```text
+[Browser]
+   |  HTTPS
+   v
+[Flask / Gunicorn Web Service]
+   |--> [PostgreSQL]        Durable app data (SQLAlchemy + Alembic; SQLite locally)
+   |--> [Redis]             Celery broker/results, locks, cache, rate limiting
+   |--> [Resend / OAuth]    Transactional email & optional Google OAuth
+   |--> [OpenAI API]        Weekly AI review & review-scoped follow-up chat
 
-- `/dashboard/trades`
-- `/dashboard/trades/manage`
-- `/dashboard/trades/new`
-- `/dashboard/trades/<trade_pubkey>`
-- `/dashboard/trades/<trade_pubkey>/edit`
-- `/dashboard/trades/<trade_pubkey>/delete`
-- `/dashboard/trades/bulk-delete`
-- `/dashboard/trades/batch-profile`
-- `/dashboard/import`
-- `/dashboard/imports/delete`
+[Celery Worker + Beat (Linux)]
+   |--> default `celery` queue: weekly AI generation, check-in cleanup, health checks
+   |--> Beat publishes self-paced 30s MT5 sync sweep into Redis
 
-### Trade Accounts
+[Windows VM Celery Workers (--pool=solo --concurrency=1)]  <--> same Redis
+   |--> VM-scoped queues: mt5_priority.<vm>, mt5_sync.<vm>, mt5_setup.<vm>
+   |--> Launches/verifies MetaTrader 5 terminals, syncs deals/positions & M5 bars
+   |--> POSTs normalized payloads to secret-gated Flask internal APIs (MT5_SYNC_SECRET)
+```
 
-- `/dashboard/trade-accounts`
-- `/dashboard/trade-accounts/switch`
-- `/dashboard/trade-accounts/<trade_account_pubkey>/default`
-- `/dashboard/trade-accounts/<trade_account_pubkey>/update`
-- `/dashboard/trade-accounts/<trade_account_pubkey>/delete`
-- `/dashboard/trade-accounts/delete-all`
+MT5 Python sessions keep process-global state, so Windows MT5 workers run with `solo` concurrency (`1`) and consume VM-scoped queues derived from each account's assigned `vm_id`.
 
-### Trade Profiles / Strategies
+## Product Adoption
 
-- `/dashboard/trade-profiles`
-- `/dashboard/strategies`
-- `/dashboard/trade-profiles/<profile_pubkey>/edit`
-- `/dashboard/trade-profiles/<profile_pubkey>/archive`
-
-### Account and Contact
-
-- `/account`
-- `/account/email-change/cancel`
-- `/account/email-change/<token>`
-- `/account/password-reset-email`
-- `/account/delete`
-- `/contact`
-
-## Tech Stack
-
-- Python
-- Flask
-- SQLAlchemy
-- Flask-Migrate / Alembic
-- Flask-WTF
-- Flask-Limiter
-- Jinja templates
-- PostgreSQL in deployed environments
-- SQLite fallback for local development
-
-## Data Model Highlights
-
-The app stores more than just users and trades. Core entities include:
-
-- `User`
-- `Trade`
-- `TradeAccount`
-- `TradeProfile`
-- `TradeProfileVersion`
-- `CFDSymbol`
-- `FuturesSymbol`
-- `ContactSubmission`
-- AI review history models
-
-Trades are tied to a user and a trade account. Futures trades can also carry a contract code. Imported trades store import signatures and dedupe keys to prevent accidental re-imports.
-
-## Imports and Trading Logic
-
-FX Journal includes custom parsing and math logic for trade journaling:
-
-- PnL calculation for FX, metals, and futures
-- Pip calculation for standard and JPY pairs
-- Tick calculation for futures contracts
-- Exit-price derivation from desired PnL
-- Import profile detection before parsing
-- Trade deduplication across repeated imports
-
-The test suite includes fixed-value examples for these calculations so the expected math is visible and easy to verify.
+During its free beta, MyFXJournal reached approximately **100 total users**, of whom approximately **10–15 registered and logged trades**. Usage was intermittent rather than consistently active. The service operated without paid billing or recurring paying customers and is no longer publicly hosted.
 
 ## Local Setup
 
-1. Create and activate a virtual environment.
-2. Install dependencies:
+No production credentials are required to run the web app locally. SQLite, console email delivery, and in-memory rate limiting work out of the box.
 
-```bash
-pip install -r requirements.txt
-```
+1. Create and activate a virtual environment:
 
-3. Configure environment variables.
+   ```bash
+   python -m venv .venv
+   # Windows PowerShell
+   .venv\Scripts\Activate.ps1
+   # macOS / Linux
+   source .venv/bin/activate
+   ```
 
-The app reads from `.env`. Important variables include:
+2. Install dependencies (`MetaTrader5` and `pywinauto` are automatically skipped outside Windows):
 
-- `SECRET_KEY`
-- `TOKEN_SALT`
-- `DATABASE_URL`
-- `ENCRYPTION_KEY`
-- `MT5_SYNC_SECRET`
-- `FLASK_API_URL`
-- `RATELIMIT_STORAGE_URI` (optional; defaults to `REDIS_URL`, then `memory://`)
-- `MAX_UPLOAD_MB`
-- `APP_ENV`
-- `FEEDBACK_TO_EMAIL`
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-4. Run migrations:
+3. Copy the example environment file and optionally set local values:
 
-```bash
-flask --app app db upgrade
-```
+   ```bash
+   cp .env.example .env
+   ```
 
-5. Start the app:
+   Defaults in `.env.example` use SQLite (`sqlite:///FXJournal.db`), `EMAIL_PROVIDER=console`, `EMAIL_SEND_ENABLED=0`, and in-memory rate limiting. Leave `OPENAI_API_KEY`, `REDIS_URL`, `RESEND_API_KEY`, and Google OAuth variables blank unless testing those integrations.
 
-```bash
-flask --app app run
-```
+4. Apply database migrations:
 
-If `DATABASE_URL` is not set, the app falls back to local SQLite for development.
+   ```bash
+   flask --app app db upgrade
+   ```
+
+5. Start the development server:
+
+   ```bash
+   flask --app app run
+   ```
+
+Open `http://localhost:5000`.
 
 ## Testing
 
-Pytest is configured for the project.
-
-Run the test suite with:
+The repository includes 64 pytest modules covering trading math, import parsing and deduplication, auth/access control, admin operations, MT5 lifecycle/sync orchestration, analytics/running PnL, and AI payload/chat pipelines.
 
 ```bash
-pytest -v
+pytest -q
 ```
 
-Current automated coverage focuses on:
+GitHub Actions (`.github/workflows/ci.yml`) runs dependency installation, a fresh SQLite Alembic upgrade + boot smoke check, and the full pytest suite on pushes and pull requests to `main`.
 
-- trading math
-- import parsing
-- auth token generation and verification
+## Known Limitations
 
-## MT5 Worker Notes
+- **Windows-only MT5 execution:** The MetaTrader 5 Python API requires an interactive Windows desktop session and a `solo` Celery worker pool; live MT5 sync does not run on Linux containers.
+- **PostgreSQL production target:** Production ran on PostgreSQL. SQLite is supported for local development and CI, including batch-mode compatibility shims for migrations `20260411_0039` and `20260510_0057`.
+- **Single-process pending signup state:** `PENDING_REGISTRATIONS` is stored in memory, assuming a single web process during signup verification.
+- **External integrations optional locally:** Live MT5 sync requires Redis and Windows VM workers; AI weekly reviews and follow-up chat require `OPENAI_API_KEY`; real email delivery requires `RESEND_API_KEY`.
+- **Hosted deployment retired:** `myfxjournal.com` and billing/checkout flows are inactive; this repository is maintained for portfolio review.
 
-The MT5 sync/setup worker is Windows-only.
+## AI-Assisted Development Disclosure
 
-- `celery_app.py` now loads environment from `FXJ_ENV_FILE` when set, then falls back to `.env`, `FXJournal Main.env`, and `fxjournal.env`.
-- If a Windows worker starts without `REDIS_URL`, Celery falls back to an in-memory broker, which will not consume tasks from your shared production queue.
-- For a VM-hosted MT5 worker, prefer running it under a supervisor instead of a one-off terminal session.
-- The MT5 Python API keeps session state at the process level, so the MT5 sync worker should run with `--pool=solo --concurrency=1`. Running threaded sync workers can mix account sessions and import one MT5 account's trades into the wrong trade account.
+This project was built with substantial AI assistance (ChatGPT, OpenAI Codex, and Claude). AI tools generated and iterated on a large share of the application code, templates, migration scripts, and automated tests.
 
-Example restart-loop launchers:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\windows\run_mt5_setup_worker.ps1
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\windows\run_mt5_sync_worker.ps1
-```
-
-These start dedicated MT5 Celery workers and restart them if the process exits.
-
-## Design Goals
-
-FX Journal is built to stay practical rather than overloaded:
-
-- clean journaling workflow
-- account-aware organization
-- understandable analytics
-- import support for common retail platforms
-- maintainable Flask structure with shared helpers and blueprints
-
-## Notes
-
-- Flash messages are used for one-time UI feedback after redirects.
-- Sensitive POST endpoints are rate limited.
-- Public and authenticated flows share the same app but are organized by domain.
-
-Note: Portions of this README were refined with assistance from AI tools (ChatGPT/OpenAI Codex).
+I owned the product concept and requirements, domain rules (CFD/futures math, bundle-aware metrics, read-only MT5 safety model), overall system architecture (multi-tier Render + Windows VM Celery topology, VM-scoped queues, deterministic-before-LLM review pipeline), production deployment and operations, debugging of live sync/broker issues, and final verification.

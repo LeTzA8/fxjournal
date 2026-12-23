@@ -3,6 +3,7 @@ from datetime import date, datetime, timedelta
 from ai_service import AIRequestError, build_journal_chat_messages
 from helpers.journal_context import MAX_DAY_SCOPE_TRADES, build_journal_payload
 from helpers.trade_interpretation import apply_interpretation
+from helpers.utils import utcnow_naive
 import routes.admin_journal as admin_journal_routes
 from models import JournalMessage, JournalSession, Trade, TradeAccount, User, db
 
@@ -71,8 +72,11 @@ def test_admin_journal_routes_return_404_for_non_admin(app_ctx, client):
 def test_admin_can_create_trade_day_and_freeform_sessions(app_ctx, client):
     admin = _create_user("journal-admin-scope", "journal-admin-scope@example.com", is_admin=True)
     account = _create_account(admin)
-    trade = _create_trade(admin, account, symbol="GBPJPY", closed_at=datetime(2026, 5, 8, 10, 0))
-    _create_trade(admin, account, symbol="EURUSD", closed_at=datetime(2026, 5, 8, 11, 0))
+    recent_day = (utcnow_naive() - timedelta(days=2)).date()
+    trade_closed_1 = datetime(recent_day.year, recent_day.month, recent_day.day, 10, 0)
+    trade_closed_2 = datetime(recent_day.year, recent_day.month, recent_day.day, 11, 0)
+    trade = _create_trade(admin, account, symbol="GBPJPY", closed_at=trade_closed_1)
+    _create_trade(admin, account, symbol="EURUSD", closed_at=trade_closed_2)
     db.session.commit()
     _login_as(client, admin)
 
@@ -91,7 +95,7 @@ def test_admin_can_create_trade_day_and_freeform_sessions(app_ctx, client):
 
     day_response = client.post(
         "/admin/journal/sessions",
-        data={"scope_type": "day", "scope_date": "2026-05-08"},
+        data={"scope_type": "day", "scope_date": recent_day.isoformat()},
         follow_redirects=True,
     )
     assert day_response.status_code == 200

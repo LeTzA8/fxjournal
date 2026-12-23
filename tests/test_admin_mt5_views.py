@@ -2,6 +2,7 @@ import html
 
 from cryptography.fernet import Fernet
 
+from helpers.admin_mt5_ops import partition_admin_mt5_accounts
 from helpers.utils import encrypt_password, utcnow_naive
 from models import MT5Account, TradeAccount, User, db
 
@@ -52,6 +53,8 @@ def test_admin_mt5_main_table_excludes_cleanup_records(app_ctx, client, monkeypa
         email="mt5-view-main-root@example.com",
         username="mt5-view-main-root",
     )
+    _, existing_cleanup_records = partition_admin_mt5_accounts(MT5Account.query.all())
+    baseline_cleanup_count = len(existing_cleanup_records)
 
     active_user, active_trade_account = _create_user_with_account(
         username="mt5-view-active-user",
@@ -114,7 +117,7 @@ def test_admin_mt5_main_table_excludes_cleanup_records(app_ctx, client, monkeypa
     assert "88110002" in response_text
     assert "88110003" not in response_text
     assert "cleanup-0003" not in response_text
-    assert "Cleanup Records (1)" in response_text
+    assert f"Cleanup Records ({baseline_cleanup_count + 1})" in response_text
 
 
 def test_admin_mt5_cleanup_tab_shows_tombstone_rows(app_ctx, client, monkeypatch):

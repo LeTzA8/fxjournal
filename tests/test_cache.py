@@ -28,4 +28,5 @@ def test_invalidate_deletes_current_and_legacy_dashboard_cache_keys(monkeypatch)
         "dashboard:u7:a11",
         "dashboard_v2:u7:a11",
         "dashboard_v3:u7:a11",
+        "dashboard_v4:u7:a11",
     }

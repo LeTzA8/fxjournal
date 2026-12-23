@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:///ci_migrations.sqlite
+      SECRET_KEY: ci-secret-key
+      TOKEN_SALT: ci-token-salt
+      ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      MT5_SYNC_SECRET: ci-sync-secret
+      REDIS_URL: ""
+      RATELIMIT_STORAGE_URI: memory://
+      EMAIL_SEND_ENABLED: "0"
+      EMAIL_PROVIDER: console
+      APP_ENV: test
+      FLASK_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Verify Alembic migrations and app boot
+        run: |
+          flask --app app db upgrade
+          python -c "import app as m; c = m.app.test_client(); assert c.get('/').status_code == 200; assert c.get('/login').status_code == 200"
+          rm -f instance/ci_migrations.sqlite ci_migrations.sqlite
+
+      - name: Run pytest
+        run: pytest -q

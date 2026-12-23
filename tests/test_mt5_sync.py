@@ -3010,6 +3010,8 @@ def test_internal_mt5_sync_auto_queues_bars_for_public_user_when_enabled(app_ctx
 
     monkeypatch.setattr("helpers.mt5_dispatch.dispatch_mt5_priority", _fake_dispatch)
 
+    recent_open = (utcnow_naive() - timedelta(days=2)).replace(hour=8, minute=0, second=0, microsecond=0, tzinfo=timezone.utc)
+    recent_close = recent_open + timedelta(hours=2)
     response = client.post(
         "/api/internal/mt5/sync",
         json={
@@ -3026,8 +3028,8 @@ def test_internal_mt5_sync_auto_queues_bars_for_public_user_when_enabled(app_ctx
                     "swap": -0.1,
                     "stop_loss": None,
                     "take_profit": None,
-                    "opened_at": "2026-03-22T08:00:00+00:00",
-                    "closed_at": "2026-03-22T10:00:00+00:00",
+                    "opened_at": recent_open.isoformat(),
+                    "closed_at": recent_close.isoformat(),
                     "mt5_position": 34343434,
                     "trade_note": "closed",
                     "is_open": False,
@@ -3163,6 +3165,8 @@ def test_internal_mt5_sync_beat_with_new_trade_still_queues_bars(app_ctx, client
         return SimpleNamespace(id=f"queued-{len(queued)}")
 
     monkeypatch.setattr("helpers.mt5_dispatch.dispatch_mt5_priority", _fake_dispatch)
+    recent_open = (utcnow_naive() - timedelta(days=2)).replace(hour=8, minute=0, second=0, microsecond=0, tzinfo=timezone.utc)
+    recent_close = recent_open + timedelta(hours=2)
     response = client.post(
         "/api/internal/mt5/sync",
         json={
@@ -3180,8 +3184,8 @@ def test_internal_mt5_sync_beat_with_new_trade_still_queues_bars(app_ctx, client
                     "swap": -0.1,
                     "stop_loss": None,
                     "take_profit": None,
-                    "opened_at": "2026-03-22T08:00:00+00:00",
-                    "closed_at": "2026-03-22T10:00:00+00:00",
+                    "opened_at": recent_open.isoformat(),
+                    "closed_at": recent_close.isoformat(),
                     "mt5_position": 67676767,
                     "trade_note": "closed",
                     "is_open": False,

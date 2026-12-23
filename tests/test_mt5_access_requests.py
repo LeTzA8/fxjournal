@@ -622,7 +622,7 @@ def test_dashboard_home_uses_active_account_for_mt5_panel(app_ctx, client, monke
     assert b"Requestable CFD" in response.data
     assert (
         b"Connect MT5 below. We handle terminal setup and email you when sync is live." in response.data
-        or b"Stored encrypted; used only to pull your trade history." in response.data
+        or b"Investor credentials stored encrypted; used only to sync your investor account trade history." in response.data
     )
     assert b"Pending Review" not in response.data
     assert b"Finish Request" not in response.data
@@ -798,7 +798,7 @@ def test_dashboard_home_treats_legacy_approved_request_as_direct_submit_flow(app
     )
     assert (
         b"Complete the form below to resume MT5 setup." in response.data
-        or b"Stored encrypted; used only to pull your trade history." in response.data
+        or b"Investor credentials stored encrypted; used only to sync your investor account trade history." in response.data
     )
     assert b"Approval is already in place for this account." not in response.data
     assert b"APPROVED" not in response.data
