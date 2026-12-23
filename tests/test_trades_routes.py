@@ -5,6 +5,7 @@ from io import BytesIO, StringIO
 import pytest
 import routes.trades as trades_routes
 from helpers.trade_interpretation import apply_interpretation
+from helpers.core import build_trade_import_dedupe_key
 from models import FuturesSymbol, Trade, TradeAccount, TradeBars, TradeProfile, TradeProfileVersion, User, db
 from trading import clear_cfd_symbol_cache
 
@@ -110,6 +111,98 @@ def test_topstep_duplicate_import_refreshes_existing_trade_costs(app_ctx, client
         for message in flash_messages
     )
     assert not any("Imported 0 trades" in message for message in flash_messages)
+
+
+def test_topstep_mixed_duplicate_and_new_import_saves_new_trade(app_ctx, client, monkeypatch):
+    user, trade_account = _create_logged_in_user(
+        client,
+        username="topstep-mixed-import-user",
+        email="topstep-mixed-import@example.com",
+    )
+    trade_account.account_type = "FUTURES"
+    if FuturesSymbol.query.filter_by(root_symbol="MES").first() is None:
+        db.session.add(
+            FuturesSymbol(
+                root_symbol="MES",
+                tick_size=0.25,
+                tick_value=5.0,
+                display_name="MES",
+                exchange="CME",
+                currency="USD",
+                sort_order=1,
+                is_active=True,
+            )
+        )
+    db.session.flush()
+    clear_cfd_symbol_cache()
+
+    original_opened_at = datetime(2026, 6, 1, 1, 0, 0)
+    original_closed_at = datetime(2026, 6, 1, 1, 5, 0)
+    original_dedupe_key = build_trade_import_dedupe_key(
+        account_type="FUTURES",
+        symbol="MES",
+        contract_code="MESM6",
+        side="BUY",
+        entry_price=5900.0,
+        exit_price=5916.5,
+        lot_size=4.0,
+        opened_at=original_opened_at,
+        closed_at=original_closed_at,
+        pnl=330.0,
+    )
+    existing_trade = Trade(
+        user_id=user.id,
+        trade_account_id=trade_account.id,
+        symbol="MES",
+        contract_code="MESM6",
+        side="BUY",
+        entry_price=5900.0,
+        exit_price=5916.75,
+        lot_size=4.0,
+        pnl=335.0,
+        opened_at=original_opened_at,
+        closed_at=original_closed_at,
+        import_dedupe_key=original_dedupe_key,
+    )
+    db.session.add(existing_trade)
+    db.session.commit()
+
+    monkeypatch.setattr(
+        trades_routes,
+        "queue_bundle_review_if_split_candidates",
+        lambda **_kwargs: False,
+    )
+    monkeypatch.setattr(
+        trades_routes,
+        "queue_weekly_ai_review_after_ingest",
+        lambda **_kwargs: None,
+    )
+
+    csv_bytes = (
+        "Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,Commissions,PnL,Size,Type\n"
+        "2665990315,MESM6,06/01/2026 09:00:00 +08:00,06/01/2026 09:05:00 +08:00,"
+        "5900.00,5916.50,2.96,2.00,330.00,4,Long\n"
+        "2665990316,MESM6,06/02/2026 09:00:00 +08:00,06/02/2026 09:05:00 +08:00,"
+        "5920.00,5922.50,1.48,1.00,50.00,2,Long\n"
+    ).encode("utf-8")
+
+    response = client.post(
+        "/dashboard/import",
+        data={"mt5_file": (BytesIO(csv_bytes), "topstep.csv")},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 302
+    trades = Trade.query.filter_by(user_id=user.id).order_by(Trade.opened_at).all()
+    assert len(trades) == 2
+    assert trades[0].id == existing_trade.id
+    assert trades[1].opened_at == datetime(2026, 6, 2, 1, 0, 0)
+    assert trades[1].pnl == pytest.approx(50.0)
+    with client.session_transaction() as session_state:
+        flash_messages = [message for _category, message in session_state.get("_flashes", [])]
+    assert any("Imported 1 trade from Topstep CSV." in message for message in flash_messages)
+    assert any("Duplicate trades: 1." in message for message in flash_messages)
+    assert not any("import was stopped" in message for message in flash_messages)
 
 
 def test_manual_trade_detail_shows_rr_and_split_fees(app_ctx, client):

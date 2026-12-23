@@ -305,6 +305,8 @@ def build_normalized_trade_insert_batch(
 
     existing_positions = set()
     import_positions = set()
+    existing_import_dedupe_keys = set()
+    import_dedupe_keys = set()
     existing_trade_keys = set()
     existing_trade_by_key = {}
     import_trade_keys = set()
@@ -374,6 +376,18 @@ def build_normalized_trade_insert_batch(
             .filter(Trade.mt5_position.isnot(None))
             .all()
             if pos
+        }
+    if use_import_dedupe_key:
+        existing_import_dedupe_keys = {
+            key
+            for (key,) in db.session.query(Trade.import_dedupe_key)
+            .filter_by(
+                user_id=user_id,
+                trade_account_id=trade_account.id,
+            )
+            .filter(Trade.import_dedupe_key.isnot(None))
+            .all()
+            if key
         }
 
     insert_batch = []
@@ -485,6 +499,32 @@ def build_normalized_trade_insert_batch(
                 contract_code=contract_code,
             )
 
+        import_dedupe_key = (
+            build_trade_import_dedupe_key(
+                account_type=account_type,
+                symbol=symbol,
+                contract_code=contract_code,
+                side=side,
+                entry_price=entry_price,
+                exit_price=exit_price,
+                lot_size=lot_size,
+                opened_at=opened_at,
+                closed_at=closed_at,
+                pnl=pnl,
+                mt5_position=mt5_position,
+            )
+            if use_import_dedupe_key
+            else None
+        )
+        if import_dedupe_key and (
+            import_dedupe_key in existing_import_dedupe_keys
+            or import_dedupe_key in import_dedupe_keys
+        ):
+            duplicate_count += 1
+            continue
+        if import_dedupe_key:
+            import_dedupe_keys.add(import_dedupe_key)
+
         if account_type == "FUTURES" and not dedupe_by_mt5_position_only:
             trade_key = build_trade_duplicate_key(
                 symbol=symbol,
@@ -528,23 +568,7 @@ def build_normalized_trade_insert_batch(
                 symbol=symbol,
                 mt5_position=mt5_position,
                 import_signature=import_signature,
-                import_dedupe_key=(
-                    build_trade_import_dedupe_key(
-                        account_type=account_type,
-                        symbol=symbol,
-                        contract_code=contract_code,
-                        side=side,
-                        entry_price=entry_price,
-                        exit_price=exit_price,
-                        lot_size=lot_size,
-                        opened_at=opened_at,
-                        closed_at=closed_at,
-                        pnl=pnl,
-                        mt5_position=mt5_position,
-                    )
-                    if use_import_dedupe_key
-                    else None
-                ),
+                import_dedupe_key=import_dedupe_key,
                 contract_code=contract_code,
                 side=side,
                 entry_price=float(entry_price),
