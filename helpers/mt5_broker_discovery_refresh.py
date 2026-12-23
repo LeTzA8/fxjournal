@@ -1177,6 +1177,10 @@ def _close_open_account_dialog(dialog):
         pass
 
 
+def _is_windows_platform() -> bool:
+    return os.name == "nt"
+
+
 def refresh_broker_server_cache(
     terminal_path: str,
     terminal_data_dir: str | None,
@@ -1207,7 +1211,7 @@ def refresh_broker_server_cache(
         result.finished_at = _iso(_utc_now())
         return result
 
-    if os.name != "nt":
+    if not _is_windows_platform():
         result.failed_step = "platform"
         result.error_message = "broker discovery refresh requires Windows"
         result.finished_at = _iso(_utc_now())

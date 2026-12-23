@@ -132,8 +132,16 @@ def test_terminate_pid_keyword_arg_does_not_raise():
     _terminate_pid(None, terminal_path=r"C:\some\path\terminal64.exe")
 
 
+def _enable_windows_platform(monkeypatch):
+    monkeypatch.setattr(
+        "helpers.mt5_broker_discovery_refresh._is_windows_platform",
+        lambda: True,
+    )
+
+
 def test_refresh_terminate_called_with_keyword_terminal_path(monkeypatch):
     """terminate_process receives terminal_path as a keyword argument."""
+    _enable_windows_platform(monkeypatch)
     terminated = {}
 
     def _terminate(pid, *, terminal_path=None):
@@ -543,6 +551,9 @@ def test_open_account_dialog_from_main_falls_back_to_keyboard(monkeypatch):
         if s == "a":
             dialog_ready["done"] = True
     fake_kb.send_keys = _fake_send_keys
+    fake_pywinauto = types.ModuleType("pywinauto")
+    fake_pywinauto.keyboard = fake_kb
+    monkeypatch.setitem(sys.modules, "pywinauto", fake_pywinauto)
     monkeypatch.setitem(sys.modules, "pywinauto.keyboard", fake_kb)
 
     result = _open_account_dialog_from_main(_FakeApp(), pid=9999, timeout_seconds=0.01)
@@ -553,6 +564,7 @@ def test_open_account_dialog_from_main_falls_back_to_keyboard(monkeypatch):
 
 def test_open_dialog_strategy_recorded_in_refresh_result(monkeypatch):
     """open_dialog_strategy and related fields appear in the refresh result."""
+    _enable_windows_platform(monkeypatch)
     monkeypatch.setattr(
         "helpers.mt5_broker_discovery_refresh._wait_for_pid_window",
         lambda pid, timeout_seconds=0: None,
@@ -887,6 +899,7 @@ def test_click_find_company_returns_strategy_string():
 
 def test_refresh_success_uncertain_when_no_verification_and_no_meaningful_change(monkeypatch):
     """When input is not verified and no meaningful file changed, success_uncertain=True."""
+    _enable_windows_platform(monkeypatch)
     monkeypatch.setattr(
         "helpers.mt5_broker_discovery_refresh._wait_for_pid_window",
         lambda pid, timeout_seconds=0: None,
@@ -1043,6 +1056,7 @@ def test_refresh_uses_coordinate_fallback_when_uia_edit_not_found(monkeypatch):
     """When _find_company_search_input returns (None, None), coordinate fallback is
     used, strategy is set, and success_uncertain=True (no verification or meaningful
     file change)."""
+    _enable_windows_platform(monkeypatch)
     monkeypatch.setattr(
         "helpers.mt5_broker_discovery_refresh._wait_for_pid_window",
         lambda pid, timeout_seconds=0: None,
@@ -1085,6 +1099,7 @@ def test_refresh_uses_coordinate_fallback_when_uia_edit_not_found(monkeypatch):
 def test_refresh_sets_uia_edit_strategy_when_input_found(monkeypatch):
     """When UIA finds the Edit control, strategy is helptext_edit or first_visible_edit
     (never relative_coordinate_input) and success=True when input is verified."""
+    _enable_windows_platform(monkeypatch)
     monkeypatch.setattr(
         "helpers.mt5_broker_discovery_refresh._wait_for_pid_window",
         lambda pid, timeout_seconds=0: None,
@@ -1110,6 +1125,7 @@ def test_refresh_sets_uia_edit_strategy_when_input_found(monkeypatch):
 
 
 def test_refresh_result_includes_dialog_rect(monkeypatch):
+    _enable_windows_platform(monkeypatch)
     monkeypatch.setattr(
         "helpers.mt5_broker_discovery_refresh._wait_for_pid_window",
         lambda pid, timeout_seconds=0: None,
@@ -1140,6 +1156,7 @@ def test_refresh_result_includes_dialog_rect(monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_refresh_automation_mocked_pid_scoped(monkeypatch):
+    _enable_windows_platform(monkeypatch)
     calls = {"titles": 0, "terminate": 0}
 
     def _launch(_path):
@@ -1187,6 +1204,7 @@ def test_refresh_automation_mocked_pid_scoped(monkeypatch):
 
 
 def test_refresh_result_includes_dialog_already_open_flag(monkeypatch):
+    _enable_windows_platform(monkeypatch)
     monkeypatch.setattr(
         "helpers.mt5_broker_discovery_refresh._wait_for_pid_window",
         lambda pid, timeout_seconds=0: None,
@@ -1214,6 +1232,7 @@ def test_refresh_result_includes_dialog_already_open_flag(monkeypatch):
 def test_refresh_records_failed_step_and_window_titles(monkeypatch):
     """When all input strategies fail, result captures window_titles_seen,
     failed_step, and calls terminate."""
+    _enable_windows_platform(monkeypatch)
     # UIA will find no Edit; coordinate fallback is patched to raise so there is a
     # real failure to capture.
     terminated = []
@@ -1253,6 +1272,21 @@ def test_refresh_records_failed_step_and_window_titles(monkeypatch):
     assert result.window_titles_seen == ["MetaTrader 5", "Open an Account"]
     assert result.search_input_strategy == "relative_coordinate_input"
     assert terminated == [5151]
+
+
+def test_refresh_requires_windows_platform_when_not_windows(monkeypatch):
+    monkeypatch.setattr(
+        "helpers.mt5_broker_discovery_refresh._is_windows_platform",
+        lambda: False,
+    )
+    result = refresh_broker_server_cache(
+        terminal_path=r"C:\MT5Terminals\mt5_1_1\terminal64.exe",
+        terminal_data_dir=None,
+        broker_search_term="Exness",
+        dry_run=False,
+    )
+    assert result.success is False
+    assert result.failed_step == "platform"
 
 
 def test_refresh_dry_run_does_not_launch_terminal():

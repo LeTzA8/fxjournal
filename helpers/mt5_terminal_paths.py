@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ntpath
 import os
 import re
 
@@ -75,4 +76,7 @@ def resolve_mt5_terminal_dir(
 
 
 def build_mt5_terminal_exe_path(terminal_dir: str) -> str:
-    return os.path.join(str(terminal_dir), "terminal64.exe")
+    raw_dir = str(terminal_dir)
+    if "\\" in raw_dir or (len(raw_dir) >= 2 and raw_dir[1] == ":"):
+        return ntpath.join(raw_dir, "terminal64.exe")
+    return os.path.join(raw_dir, "terminal64.exe")
